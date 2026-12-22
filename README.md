@@ -1,40 +1,76 @@
 # Restaurant Review Agent
 
-A small tool-using RAG agent over the included pizza sample and Yelp restaurant review dataset. It can find restaurants by cuisine, city, and review themes; return matching businesses with their location, category, business rating, and review count; answer review questions; and calculate rating statistics. Recommendations use historical records, not live availability or ratings. Users submit reviews through a structured form; the app stores records in its private managed CSV and refreshes the Chroma index. The CSV itself is never exposed in the user interface.
+A Python restaurant-search and review-analysis agent grounded in the included pizza and historical Yelp review datasets, helping users find matching restaurants and understand review themes without presenting historical records as live business information.
 
-## Start the local demo (macOS)
+## Live demo
 
-In Terminal, copy and run this single line:
+[Try the Restaurant Review Agent](https://restaurant-review-agent.vercel.app)
+
+The Vercel demo uses a lightweight keyword-overlap retrieval path. It reads the bundled datasets and does not accept review submissions. The full local app uses Chroma-based retrieval and supports submitting reviews to a backend-managed CSV store.
+
+## Features
+
+- Finds restaurants using cuisine, city, and review-based preferences, and returns matching business details when present in the dataset.
+- Answers questions about review themes and can show matching review examples.
+- Calculates review counts, rating distributions, and average ratings from the included datasets.
+- Uses Gemini for grounded answer synthesis when `GOOGLE_API_KEY` is configured; retrieval, analytics, and fallback answers work without it.
+- The local app accepts structured review submissions and refreshes the Chroma index. Submitted-review files and indexes are stored on the backend, not exposed by the UI.
+- Provides `/health`, `/metrics`, `/chat`, and (locally) `/reviews` API endpoints.
+
+## Local setup
+
+Clone the repository and run the macOS launcher:
 
 ```sh
-cd "/Users/jayashreem/Vishunu/dsu/s7/gen-ai/aat" && ./start_demo.command
+git clone https://github.com/vrx-voltzee/restaurant-review-agent.git
+cd restaurant-review-agent
+./start_demo.command
 ```
 
-It creates a Python virtual environment, installs requirements, starts the API, waits for the health check, and opens the app at http://127.0.0.1:8000. You can also double-click `start_demo.command` in Finder. Do not paste the contents of the `.command` file or the whole README into Terminal; paste only the one command above. Do not open `static/index.html` as the main app because that bypasses the API server.
+The launcher requires `python3.11`, creates `.venv`, installs `requirements.txt`, starts the local API, and opens the app at [http://127.0.0.1:8000](http://127.0.0.1:8000). First startup downloads the embedding model and indexes the bundled CSV files.
 
-The launcher uses Python 3.11 to avoid the PyTorch wheel error caused by the machine's newer default Python. The first launch installs the dependencies, downloads the local embedding model, and indexes the bundled sample CSV, so allow a few minutes. Review search and rating analytics work without an API key; without `GOOGLE_API_KEY`, review search displays the retrieved source rows directly. To enable Gemini-generated synthesis, put a Google AI Studio key in `.env` before launching.
+For manual setup:
 
-## Demo workflow
+```sh
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+cp .env.example .env
+python -m uvicorn api:app --host 127.0.0.1 --port 8000
+```
 
-1. Ask “Where should I go for great Indian food in Philadelphia?” to show preference-based restaurant search and business details.
-2. Ask “What do customers say about the crust?” to show review retrieval.
-3. Ask “What is the average rating?” to show analytics.
-4. Submit a new review through the form. The app validates it, stores it in the managed CSV, and refreshes embeddings; then ask a question about the new review.
-5. Show the health, document count, request count, errors, and latency panels.
+Add a Google AI Studio key as `GOOGLE_API_KEY` in `.env` to enable Gemini synthesis. It is optional. Run the existing unit tests with:
 
-## API
+```sh
+python -m unittest discover -s tests
+```
 
-- `GET /health` — readiness and indexed document count
-- `GET /metrics` — request, error, and latency counters
-- `POST /reviews` — validate a form submission, append it to the managed review store, and refresh the index
-- `POST /chat` — streamed agent answer
+**Python metadata note:** `start_demo.command` and `Dockerfile` use Python 3.11, while `pyproject.toml` declares Python `>=3.12,<3.13`. Use the provided launcher or Docker configuration for the full local app.
 
-## Docker
+## Project structure
 
-Build with `docker build -t pizza-review-agent .`, then run:
+```text
+api.py                         Local FastAPI app with Chroma retrieval
+restaurant_app.py              Lightweight serverless/Vercel FastAPI app
+main.py                        Local Uvicorn entry point
+agent.py                       Request routing and review analytics
+chat.py                        Grounded answer synthesis and fallbacks
+ingest.py                      CSV loading and Chroma indexing
+csv_data.py                    Backend-only submitted-review persistence
+config.py                      App paths and model settings
+static/                        Browser interface
+tests/test_agent.py            Agent routing and analytics tests
+requirements.txt               Python dependencies
+pyproject.toml                 Package and Vercel entry-point metadata
+start_demo.command             macOS local demo launcher
+Dockerfile                     Container configuration
+vercel.json                    Serverless function configuration
+```
 
-`docker run --rm -p 8000:8000 --env-file .env -v pizza-agent-data:/app/chroma_db -v pizza-agent-uploads:/app/uploads pizza-review-agent`
+## Data limitations
 
-## Maintainability and limits
+Yelp records date from 2005–2018 and may not reflect current business status, hours, availability, or ratings. The local app persists submitted reviews; review submission is disabled in the Vercel serverless demo, which has no persistent local storage.
 
-The user interacts with a review form, never the underlying CSV. CSV persistence is isolated in `csv_data.py`; indexing stays in `ingest.py`; routing/tools live in `agent.py`; HTTP, streaming, and metrics live in `api.py`. Submitted reviews and generated indexes stay in backend storage and are ignored by Git. Yelp review dates span 2005–2018; answers cannot confirm current business status, hours, or ratings. The intent router is deliberately small and deterministic. This project does not retrain the LLM: changed rows refresh embeddings and retrieval only. For a multi-user hosted deployment, replace the local CSV files with a database/object store and add authentication before exposing edit endpoints publicly.
+## License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE).
